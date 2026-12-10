@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("DMMarketBot")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+640565a87a559b425d07a82b3b941559e6f4f4c8")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5fbefdb78b63c7d835af0cac8a36e1e9cf5d86d0")]
 [assembly: System.Reflection.AssemblyProductAttribute("DMMarketBot")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DMMarketBot")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
