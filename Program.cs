@@ -12,10 +12,6 @@ public class AtivoInfo
     public double VariacaoPercentual { get; set; } // Em decimal: -0.0323 = -3.23%
     public string HorarioAtual { get; set; } = string.Empty;
     public long? Volume { get; set; }
-    // Histórico de últimos 5 dias de fechamento (pode ser null)
-    public double?[] PrecosHistoriais { get; set; } = new double?[5];
-    // Variação percentual dos 5 dias
-    public double Variacao5Dias { get; set; } = 0;
 }
 
 public class WeatherInfo
@@ -133,7 +129,7 @@ class Program
             sb.AppendLine();
             sb.AppendLine("--- Cotações Atuais ---");
 
-            // Para cada ação, montar linha: preço + variação + cor + sparkline de 5 dias + resumo
+            // Para cada ação, montar linha: preço + variação + cor + motivo
             for (int i = 0; i < 5; i++)
             {
                 var ativo = todosOsAtivos[i];
@@ -147,24 +143,21 @@ class Program
 
                 double preco = ativo.PrecoAtual;
                 double variacaoDecimal = ativo.VariacaoPercentual;
-                // Garantir que variacaoDecimal não seja nulo e ter valor padrão
-                if (!ativo.VariacaoPercentual.Equals(ativo.VariacaoPercentual)) // Check for NaN
+                // Garantir que variacaoDecimal não seja NaN
+                if (!ativo.VariacaoPercentual.Equals(ativo.VariacaoPercentual))
                     variacaoDecimal = 0;
                 double variacaoPercentual = variacaoDecimal * 100;
 
-                // Formatação da variação - SEMPRE mostra a porcentagem
+                // Formatação da variação
                 string variacaoTexto = variacaoDecimal.ToString("F2") + "%";
 
                 // Cor: 🟢 subindo, 🔴 caindo
                 string corEmoji = variacaoPercentual >= 0 ? "🟢" : "🔴";
 
-                // Sparkline de 5 caracteres baseado em 5 dias reais
-                string sparkline = GerarSparkline5Dias(ativo.PrecosHistoriais, ativo.Variacao5Dias);
-
                 // Resumo: explicação da movimentação de hoje
                 string resumo = ObterResumo(variacaoDecimal, ticker);
 
-                // Montar linha - ticker + preço + variação + cor + sparkline + resumo
+                // Montar linha - ticker + preço + variação + cor + motivo
                 sb.Append(ticker);
                 sb.Append(": R$ ");
                 sb.Append(preco.ToString("F2"));
@@ -172,9 +165,7 @@ class Program
                 sb.Append(variacaoTexto);
                 sb.Append(") ");
                 sb.Append(corEmoji);
-                sb.Append(" ");
-                sb.Append(sparkline);
-                sb.Append(" ");
+                sb.Append(" - ");
                 sb.AppendLine(resumo);
             }
 
@@ -212,7 +203,74 @@ class Program
     }
 
     /// <summary>
-    /// Busca cotação de um ativo via Yahoo Finance ou Brapi (fallback com histórico)
+    /// Obtém resumo explicativo da movimentação de hoje
+    /// </summary>
+    private static string ObterResumo(double variacaoDecimal, string ticker)
+    {
+        // Se a variação for muito pequena (< 0.3%), sem movimento significativo
+        if (Math.Abs(variacaoDecimal) < 0.3)
+            return "Mercado lateral";
+
+        // Se estiver caindo
+        if (variacaoDecimal < 0)
+        {
+            // Verificar se temos alguma dica baseada no ticker
+            string resumoBase;
+            switch (ticker.ToUpper())
+            {
+                case "ROXO34":
+                case "NVDC34":
+                    resumoBase = "Mercado em queda geral";
+                    break;
+                case "BBDC3":
+                    resumoBase = "Banco central incerto";
+                    break;
+                case "BPAC11":
+                    resumoBase = "Fundo em correção";
+                    break;
+                case "SOJA3":
+                    resumoBase = "Grãos com pressão";
+                    break;
+                default:
+                    resumoBase = "Mercado em queda geral";
+                    break;
+            }
+            return resumoBase;
+        }
+
+        // Se estiver subindo
+        if (variacaoDecimal > 0)
+        {
+            string resumoBase;
+            switch (ticker.ToUpper())
+            {
+                case "ROXO34":
+                    resumoBase = "Recovery setor";
+                    break;
+                case "NVDC34":
+                    resumoBase = "Tech em alta";
+                    break;
+                case "BBDC3":
+                    resumoBase = "Lucros bancários";
+                    break;
+                case "BPAC11":
+                    resumoBase = "Fundo valorização";
+                    break;
+                case "SOJA3":
+                    resumoBase = "Cotação commodities";
+                    break;
+                default:
+                    resumoBase = "Ativo em alta";
+                    break;
+            }
+            return resumoBase;
+        }
+
+        return "Sem direção definida";
+    }
+
+    /// <summary>
+    /// Busca cotação de um ativo via Yahoo Finance ou Brapi (fallback)
     /// </summary>
     private static async Task<AtivoInfo?> BuscarCotacaoUnica(int indice)
     {
@@ -227,12 +285,12 @@ class Program
             return ativo;
         }
 
-        // 2. Se Yahoo falhar, tentar Brapi (historico + preço atual)
+        // 2. Se Yahoo falhar, tentar Brapi (fallback para BDRs)
         Console.WriteLine($"   ⚠️ Yahoo falhou para {ticker}, tentando Brapi...");
         ativo = await TentarBrapi(indice);
         if (ativo != null && ativo.PrecoAtual > 0)
         {
-            Console.WriteLine($"   ✅ {ticker} via Brapi (com histórico)");
+            Console.WriteLine($"   ✅ {ticker} via Brapi");
             return ativo;
         }
 
@@ -287,29 +345,13 @@ class Program
                     if (meta["regularMarketChangePercent"] != null)
                         variacaoPercentual = meta["regularMarketChangePercent"]!.GetValue<double>();
 
-                    // Extração simplificada de históricos
-                    double?[] precosHistoriais = new double?[5];
-                    try
-                    {
-                        var result = jsonDocument?["chart"]?["result"]?[0];
-                        if (result != null)
-                        {
-                            // Yahoo às vezes traz dados limitados - preencher com preço atual
-                            for (int i = 0; i < 5; i++)
-                                precosHistoriais[i] = precoAtual;
-                        }
-                    }
-                    catch { /* Ignorar erros sparkline Yahoo */ }
-
                     return new AtivoInfo
                     {
                         Nome = AtivosNome[indice],
                         Ticker = Tickers[indice],
                         PrecoAtual = precoAtual,
                         VariacaoPercentual = variacaoPercentual,
-                        HorarioAtual = "Horário de Mercado",
-                        PrecosHistoriais = precosHistoriais,
-                        Variacao5Dias = 0
+                        HorarioAtual = "Horário de Mercado"
                     };
                 }
                 catch { await Task.Delay(3000); }
@@ -324,7 +366,7 @@ class Program
     }
 
     /// <summary>
-    /// Tenta buscar via Brapi API (tem histórico de 5 dias)
+    /// Tenta buscar via Brapi API (fallback para BDRs/ações)
     /// </summary>
     private static async Task<AtivoInfo?> TentarBrapi(int indice)
     {
@@ -370,37 +412,11 @@ class Program
 
                     double? preco = firstResult["preco"]?.GetValue<double>();
                     double? change = firstResult["change"]?.GetValue<double>();
-                    double? changePercent = firstResult["changePercent"]?.GetValue<double>();
 
                     if (!preco.HasValue || preco.Value <= 0) return null;
 
-                    // Variação em decimal (do dia)
+                    // Variação em decimal
                     double variacaoDecimal = (change ?? 0) / preco.Value;
-
-                    // --- Dados históricos de 5 dias da Brapi ---
-                    double?[] precosHistoriais = new double?[5];
-                    try
-                    {
-                        // Brapi range=5d traz fechamento do período
-                        var fimPeriodo = firstResult["meta"]?["averagePrice"]?.GetValue<double>();
-                        // Preencher com preço atual como referência se não conseguir dados históricos detalhados
-                        for (int i = 0; i < 5; i++)
-                            precosHistoriais[i] = preco.Value;
-                    }
-                    catch { /* Preencher abaixo */ }
-
-                    // Garantir que todos tenham valores positivos
-                    for (int i = 0; i < 5; i++)
-                    {
-                        if (!precosHistoriais[i].HasValue || precosHistoriais[i].Value <= 0)
-                            precosHistoriais[i] = preco.Value;
-                    }
-
-                    // Calcular variação percentual dos 5 dias
-                    // Usar preço atual como ambos extremos se dados históricos incompletos
-                    double primeiro = precosHistoriais[0].Value;
-                    double ultimo = precosHistoriais[4].Value;
-                    double variacao5Dias = (ultimo - primeiro) / primeiro;
 
                     return new AtivoInfo
                     {
@@ -408,9 +424,7 @@ class Program
                         Ticker = Tickers[indice],
                         PrecoAtual = preco.Value,
                         VariacaoPercentual = variacaoDecimal,
-                        HorarioAtual = "Horário de Mercado",
-                        PrecosHistoriais = precosHistoriais,
-                        Variacao5Dias = variacao5Dias
+                        HorarioAtual = "Horário de Mercado"
                     };
                 }
                 catch { await Task.Delay(3000); }
@@ -422,135 +436,6 @@ class Program
             Console.WriteLine($"   ❌ Erro Brapi {Tickers[indice]}: {ex.Message}");
             return null;
         }
-    }
-
-    /// <summary>
-    /// Gera sparkline de 5 caracteres ▁▃▅▇ baseado em 5 preços históricos e variação 5 dias
-    /// </summary>
-    private static string GerarSparkline5Dias(double?[] precosHistoriais, double variacao5Dias)
-    {
-        // Filtrar valores nulos válidos
-        var validos = new double[5];
-        int count = 0;
-        for (int i = 0; i < 5; i++)
-        {
-            if (precosHistoriais[i].HasValue && precosHistoriais[i].Value > 0)
-            {
-                validos[count] = precosHistoriais[i].Value;
-                count++;
-            }
-        }
-
-        // Se tiver menos de 2 pontos válidos, sparkline neutro
-        if (count < 2)
-            return "▁▁▁▁▁";
-
-        // Usar variação dos 5 dias para decidir o pattern
-        double primeiraVariacao = (validos[4] - validos[0]) / validos[0];
-
-        // Determinar caractere base baseado na variação
-        char caractereBase;
-        double absVar = Math.Abs(primeiraVariacao);
-
-        if (absVar < 0.005)    // < 0,5% → quase plano
-            caractereBase = '▁';
-        else if (absVar < 0.015) // 0,5-1,5% → leve
-            caractereBase = '▃';
-        else if (absVar < 0.03)  // 1,5-3% → moderada
-            caractereBase = '▅';
-        else                    // >= 3% → forte
-            caractereBase = '▇';
-
-        // Montar pattern de 5 caracteres
-        // Se subindo (variacao positiva): ▁▃▅▇▇ (começa baixo, vai subindo)
-        // Se descendo (variacao negativa): ▇▅▃▁▁ (começa alto, vai baixando)
-        // Se lateral: ▁▃▅▃▁ (oscila em torno do médio)
-
-        string sparkline;
-        if (primeiraVariacao > 0.01)  // Subida clara > 1%
-            sparkline = "▁▃▅▇▇"; // Pattern de subida
-        else if (primeiraVariacao < -0.01) // Queda clara > 1%
-            sparkline = "▇▅▃▁▁"; // Pattern de queda
-        else // Lateral / pouco movimento
-        {
-            // Variar baseado no valor absoluto
-            if (absVar < 0.005)
-                sparkline = "▁▁▁▁▁"; // Virtualmente plano
-            else if (absVar < 0.01)
-                sparkline = "▁▃▅▃▁"; // Padrão médio lateral
-            else
-                sparkline = "▁▃▅▇▇"; // Padrão de subida moderada
-        }
-
-        return sparkline;
-    }
-
-    /// <summary>
-    /// Obtém resumo explicativo da movimentação de hoje
-    /// </summary>
-    private static string ObterResumo(double variacaoDecimal, string ticker)
-    {
-        // variacaoDecimal é em decimal/porcentagem já (ex: -3.63 = -3,63%)
-        // Se a variação for muito pequena (< 0.3%), sem movimento significativo
-        if (Math.Abs(variacaoDecimal) < 0.3)
-            return "Mercado lateral";
-
-        // Se estiver caindo
-        if (variacaoDecimal < 0)
-        {
-            // Verificar se temos alguma dica baseada no ticker
-            string resumoBase;
-            switch (ticker.ToUpper())
-            {
-                case "ROXO34":
-                case "NVDC34":
-                    resumoBase = "Setor em ajuste";
-                    break;
-                case "BBDC3":
-                    resumoBase = "Banco central incerto";
-                    break;
-                case "BPAC11":
-                    resumoBase = "Fundo em correção";
-                    break;
-                case "SOJA3":
-                    resumoBase = "Grãos com pressão";
-                    break;
-                default:
-                    resumoBase = "Mercado em queda geral";
-                    break;
-            }
-            return resumoBase;
-        }
-
-        // Se estiver subindo
-        if (variacaoDecimal > 0)
-        {
-            string resumoBase;
-            switch (ticker.ToUpper())
-            {
-                case "ROXO34":
-                    resumoBase = "Recovery setor";
-                    break;
-                case "NVDC34":
-                    resumoBase = "Tech em alta";
-                    break;
-                case "BBDC3":
-                    resumoBase = "Lucros bancários";
-                    break;
-                case "BPAC11":
-                    resumoBase = "Fundo valorização";
-                    break;
-                case "SOJA3":
-                    resumoBase = "Cotação commodities";
-                    break;
-                default:
-                    resumoBase = "Ativo em alta";
-                    break;
-            }
-            return resumoBase;
-        }
-
-        return "Sem direção definida";
     }
 
     /// <summary>
@@ -616,7 +501,7 @@ class Program
                 if (probArr != null && probArr.Count > 0) probChuva = probArr[0]!.GetValue<int>();
             }
 
-            // Código do clima - codigo declarado no método
+            // Código do clima
             int codigo = 0;
             {
                 var weatherArr = jsonDocument["daily"]?["weathercode"]!.AsArray();
