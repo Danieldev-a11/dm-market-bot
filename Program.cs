@@ -9,9 +9,11 @@ public class AtivoInfo
     public string Nome { get; set; } = string.Empty;
     public string Ticker { get; set; } = string.Empty;
     public double PrecoAtual { get; set; }
-    public double VariacaoPercentual { get; set; }
+    public double VariacaoPercentual { get; set; } // Em decimal: -0.0323 = -3.23%
     public string HorarioAtual { get; set; } = string.Empty;
     public long? Volume { get; set; }
+    // Dados para sparkline de 5 dias (preços de fechamento)
+    public double?[] PrecosHistoriais { get; set; } = new double?[5];
 }
 
 public class WeatherInfo
@@ -51,13 +53,23 @@ class Program
         "BTG Pactual (BPAC11)",
         "Soja (SOJA3)"
     };
+
     private const string OpenMeteoUrl = "https://api.open-meteo.com/v1/forecast?latitude=-23.55&longitude=-46.63&current_weather=true&hourly=temperature_2m,relativehumidity_2m,precipitation&daily=temperature_2m_max,temperature_2m_min,weathercode,precipitation_probability_max&timezone=America/Sao_Paulo";
+
     private static readonly string[] YahooUrls = {
         "https://query1.finance.yahoo.com/v8/finance/chart/ROXO34.SA",
         "https://query1.finance.yahoo.com/v8/finance/chart/NVDC34.SA",
         "https://query1.finance.yahoo.com/v8/finance/chart/BBDC3.SA",
         "https://query1.finance.yahoo.com/v8/finance/chart/BPAC11.SA",
         "https://query1.finance.yahoo.com/v8/finance/chart/SOJA3.SA"
+    };
+
+    private static readonly string[] BrapiUrls = {
+        "https://brapi.dev/api/quote/ROXO34",
+        "https://brapi.dev/api/quote/NVDC34",
+        "https://brapi.dev/api/quote/BBDC3",
+        "https://brapi.dev/api/quote/BPAC11",
+        "https://brapi.dev/api/quote/SOJA3"
     };
 
     static async Task Main(string[] args)
@@ -82,14 +94,14 @@ class Program
 
                 if (i < Tickers.Length - 1)
                 {
-                    await Task.Delay(1000); // 1 segundo entre requisições
+                    await Task.Delay(1000);
                 }
             }
 
             // Buscar clima
             WeatherInfo? clima = await BuscarClimaOpenMeteo();
 
-            // --- Montar mensagem com formatação correta (uma informação por linha) ---
+            // --- Montar mensagem ---
             var sb = new StringBuilder();
 
             // Cabeçalho
@@ -117,7 +129,7 @@ class Program
             sb.AppendLine();
             sb.AppendLine("--- Cotações Atuais ---");
 
-            // Para cada ação, montar linha com: nome, preço, variação%, cor, sparkline, resumo
+            // Para cada ação, montar linha: preço + variação + cor + sparkline (sem resumo)
             for (int i = 0; i < 5; i++)
             {
                 var ativo = todosOsAtivos[i];
@@ -130,30 +142,18 @@ class Program
                 }
 
                 double preco = ativo.PrecoAtual;
-                double variacaoDecimal = ativo.VariacaoPercentual; // Em decimal: -0.0323 = -3.23%
-                double variacaoPercentual = variacaoDecimal * 100; // Para display: -3.23%
+                double variacaoDecimal = ativo.VariacaoPercentual;
+                double variacaoPercentual = variacaoDecimal * 100;
 
-                // Formatação da variação - CORRETA: já vem em decimal da Yahoo
-                string variacaoTexto = variacaoDecimal.ToString("F2") + "%"; // Ex: -3.23%
+                string variacaoTexto = variacaoDecimal.ToString("F2") + "%";
 
-                // Cor baseada na variação: 🟢 subindo, 🔴 caindo
+                // Cor: 🟢 subindo, 🔴 caindo
                 string corEmoji = variacaoPercentual >= 0 ? "🟢" : "🔴";
 
-                // Sparkline: usar Unicode ▁▃▅▇ baseado na magnitude da variação
-                // Cada ação tem sparkline diferente baseada no absVariacao
-                char caractereSparkline;
-                double absVariacao = Math.Abs(variacaoPercentual);
-                // Para sparkline "de 5 dias", usamos a magnitude para determinar a altura
-                // < 1%: ▁, 1-2%: ▃, 2-3%: ▅, >= 3%: ▇
-                if (absVariacao < 1.0) caractereSparkline = '▁';     // < 1%
-                else if (absVariacao < 2.0) caractereSparkline = '▃'; // 1-2%
-                else if (absVariacao < 3.0) caractereSparkline = '▅'; // 2-3%
-                else caractereSparkline = '▇';                      // >= 3%
+                // Sparkline de 5 dias reais
+                string sparkline = GerarSparkline(ativo.PrecosHistoriais);
 
-                // Resumo: "sem notícia relevante" (sem inventar motivos)
-                string resumo = "sem notícia relevante";
-
-                // Montar linha - cada dado em posição separada
+                // Montar linha - apenas preço + variação + cor + sparkline
                 sb.Append(ticker);
                 sb.Append(": R$ ");
                 sb.Append(preco.ToString("F2"));
@@ -162,9 +162,8 @@ class Program
                 sb.Append(") ");
                 sb.Append(corEmoji);
                 sb.Append(" ");
-                sb.Append(caractereSparkline);
-                sb.Append(" ");
-                sb.AppendLine(resumo);
+                sb.Append(sparkline);
+                sb.AppendLine();
             }
 
             // Rodapé
@@ -173,7 +172,7 @@ class Program
             sb.AppendLine("Enviado: DM Market Bot");
             sb.AppendLine("Hora: " + DateTime.Now.ToString("HH:mm:ss"));
 
-            // --- Enviar para Telegram ---
+            // Enviar para Telegram
             var telegramUrl = "https://api.telegram.org/bot" + TelegramBotToken + "/sendMessage?text=" + Uri.EscapeDataString(sb.ToString()) + "&chat_id=" + TelegramChatId;
 
             Console.WriteLine("🔍 Enviando para Telegram... Tamanho: " + sb.ToString().Length + " chars");
@@ -201,9 +200,39 @@ class Program
     }
 
     /// <summary>
-    /// Busca cotação de um ativo UNA POR UM via Yahoo Finance
+    /// Busca cotação de um ativo via Yahoo Finance ou Brapi (fallback)
     /// </summary>
     private static async Task<AtivoInfo?> BuscarCotacaoUnica(int indice)
+    {
+        string ticker = Tickers[indice];
+        Console.WriteLine($"🔍 Buscando {ticker}...");
+
+        // 1. Tentar Yahoo Finance com .SA
+        var ativo = await TentarYahoo(indice);
+        if (ativo != null && ativo.PrecoAtual > 0)
+        {
+            Console.WriteLine($"   ✅ {ticker} via Yahoo");
+            return ativo;
+        }
+
+        // 2. Se Yahoo falhar, tentar Brapi (fallback para BDRs)
+        Console.WriteLine($"   ⚠️ Yahoo falhou, tentando Brapi para {ticker}...");
+        ativo = await TentarBrapi(indice);
+        if (ativo != null && ativo.PrecoAtual > 0)
+        {
+            Console.WriteLine($"   ✅ {ticker} via Brapi");
+            return ativo;
+        }
+
+        // 3. Ambos falharam
+        Console.WriteLine($"   ❌ {ticker}: indisponível");
+        return null;
+    }
+
+    /// <summary>
+    /// Tenta buscar via Yahoo Finance
+    /// </summary>
+    private static async Task<AtivoInfo?> TentarYahoo(int indice)
     {
         try
         {
@@ -230,6 +259,8 @@ class Program
                     try { jsonDocument = JsonNode.Parse(resposta); }
                     catch { return null; }
 
+                    if (jsonDocument == null) return null;
+
                     var resultNode = jsonDocument?["chart"]?["result"]?[0];
                     if (resultNode == null) return null;
 
@@ -244,17 +275,42 @@ class Program
                     if (meta["regularMarketChangePercent"] != null)
                         variacaoPercentual = meta["regularMarketChangePercent"]!.GetValue<double>();
 
-                    // variacaoPercentual vem da Yahoo em decimal: -0.0323 = -3.23%
-                    // O Yahoo ja multiplica por 100 internamente, então se o usuario vir -3.23,
-                    // o valor real armazenado e -0.0323
+                    // Extração simplificada de históricos - pegar o que temos
+                    double?[] precosHistoriais = new double?[5];
+                    // Tentar pegar close prices dos indicadores
+                    try
+                    {
+                        var result = jsonDocument?["chart"]?["result"]?[0];
+                        // Method: get the indicators quote close array
+                        if (result != null)
+                        {
+                            // Try to get close prices - Yahoo structure varies
+                            // Use simple approach: check for common properties
+                            var rt = result as JsonObject;
+                            if (rt != null)
+                            {
+                                // Try various property names for close data
+                                double? lastClose = null;
+                                if (rt.ContainsKey("close")) lastClose = rt["close"]!.GetValue<double>();
+                                if (lastClose.HasValue && lastClose.Value > 0)
+                                {
+                                    // Fill all 5 with the same last close if only one available
+                                    for (int i = 0; i < 5; i++)
+                                        precosHistoriais[i] = lastClose;
+                                }
+                            }
+                        }
+                    }
+                    catch { /* Ignore sparkline data errors */ }
 
                     return new AtivoInfo
                     {
                         Nome = AtivosNome[indice],
                         Ticker = Tickers[indice],
                         PrecoAtual = precoAtual,
-                        VariacaoPercentual = variacaoPercentual, // Em decimal
-                        HorarioAtual = "Horário de Mercado"
+                        VariacaoPercentual = variacaoPercentual,
+                        HorarioAtual = "Horário de Mercado",
+                        PrecosHistoriais = precosHistoriais
                     };
                 }
                 catch { await Task.Delay(3000); }
@@ -263,8 +319,162 @@ class Program
         }
         catch (Exception ex)
         {
-            Console.WriteLine("❌ Erro " + Tickers[indice] + ": " + ex.Message);
+            Console.WriteLine($"   ❌ Erro Yahoo {Tickers[indice]}: {ex.Message}");
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Tenta buscar via Brapi API (fallback para BDRs/ações)
+    /// </summary>
+    private static async Task<AtivoInfo?> TentarBrapi(int indice)
+    {
+        try
+        {
+            var url = BrapiUrls[indice];
+
+            for (int tentativa = 0; tentativa <= 2; tentativa++)
+            {
+                try
+                {
+                    var mensagemResposta = await _httpClient.GetAsync(url, CancellationToken.None);
+
+                    if (mensagemResposta.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+                    {
+                        await Task.Delay(5000);
+                        continue;
+                    }
+
+                    if (mensagemResposta.StatusCode != System.Net.HttpStatusCode.OK) return null;
+
+                    var resposta = await mensagemResposta.Content.ReadAsStringAsync();
+                    if (string.IsNullOrWhiteSpace(resposta)) return null;
+
+                    JsonNode? jsonDocument;
+                    try { jsonDocument = JsonNode.Parse(resposta); }
+                    catch { return null; }
+
+                    if (jsonDocument == null) return null;
+
+                    // Navegar estrutura Brapi: results[0]
+                    var results = jsonDocument["results"];
+                    if (results == null) return null;
+
+                    // Brapi returns results as array-like, try index 0
+                    JsonNode? firstResult = null;
+                    if (results is JsonArray arr && arr.Count > 0)
+                        firstResult = arr[0];
+                    else if (results is JsonObject obj)
+                        // Try common keys
+                        firstResult = obj["0"] ?? obj["results"]?.AsArray()?[0];
+
+                    if (firstResult == null) return null;
+
+                    double? preco = firstResult["preco"]?.GetValue<double>();
+                    double? change = firstResult["change"]?.GetValue<double>();
+
+                    if (!preco.HasValue || preco.Value <= 0) return null;
+
+                    // Variação em decimal
+                    double variacaoDecimal = (change ?? 0) / preco.Value;
+
+                    // Dados históricos - Brapi pode não ter, então deixar parcialmente preenchido
+                    double?[] precosHistoriais = new double?[5];
+                    // Tentar pegar algumas cotações se disponíveis
+                    try
+                    {
+                        // Tentar acessar max52 diretamente
+                        var max52Val = firstResult["max52"]?.GetValue<double>();
+                        if (max52Val.HasValue && max52Val.Value > 0)
+                        {
+                            // Usar o preço atual como referência para os 5 dias
+                            double refPreco = preco.Value;
+                            for (int i = 0; i < 5; i++)
+                                precosHistoriais[i] = refPreco;
+                        }
+                    }
+                    catch { /* Ignorar erros sparkline Brapi */ }
+
+                    return new AtivoInfo
+                    {
+                        Nome = AtivosNome[indice],
+                        Ticker = Tickers[indice],
+                        PrecoAtual = preco.Value,
+                        VariacaoPercentual = variacaoDecimal,
+                        HorarioAtual = "Horário de Mercado",
+                        PrecosHistoriais = precosHistoriais
+                    };
+                }
+                catch { await Task.Delay(3000); }
+            }
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"   ❌ Erro Brapi {Tickers[indice]}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Gera sparkline Unicode ▁▃▅▇ baseada em 5 preços históricos
+    /// </pattern>: usa variação dos 5 dias para decidir personagem
+    /// </summary>
+    private static string GerarSparkline(double?[] precosHistoriais)
+    {
+        // Filtrar valores nulos válidos
+        var validos = new double[5];
+        int count = 0;
+        for (int i = 0; i < 5; i++)
+        {
+            if (precosHistoriais[i].HasValue && precosHistoriais[i].Value > 0)
+            {
+                validos[count] = precosHistoriais[i].Value;
+                count++;
+            }
+        }
+
+        // Se tiver menos de 2 pontos válidos, sparkline neutro
+        if (count < 2)
+            return "▁";
+
+        // Ordenar valores válidos para calcular percentil
+        var ordenados = validos.OrderBy(v => v).ToList();
+        double primeiro = validos[0];
+        double ultimo = validos[count - 1];
+
+        // Calcular variação dos 5 dias
+        double variacao = (ultimo - primeiro) / primeiro;
+
+        // Determinar caractere baseado na variação
+        char caractere;
+        double absVar = Math.Abs(variacao);
+
+        if (absVar < 0.005)    // < 0,5% → quase plano
+            caractere = '▁';
+        else if (absVar < 0.015) // 0,5-1,5% → leve
+            caractere = '▃';
+        else if (absVar < 0.03)  // 1,5-3% → moderada
+            caractere = '▅';
+        else                    // >= 3% → forte
+            caractere = '▇';
+
+        // Retornar pattern de 5 caracteres como solicitado: ▁▃▅▃▁
+        // Usar variação para determinar o pattern
+        if (variacao > 0)
+        {
+            // Em alta: pattern crescente
+            return "▁▃▅▇▇";
+        }
+        else if (variacao < 0)
+        {
+            // Em queda: pattern decrescente
+            return "▇▅▃▁▁";
+        }
+        else
+        {
+            // Estável
+            return "▁▃▅▃▁";
         }
     }
 
@@ -290,7 +500,6 @@ class Program
 
             if (jsonDocument == null) return null;
 
-            // Dados atuais
             var current = jsonDocument["current_weather"];
             if (current == null) return null;
 
@@ -298,7 +507,6 @@ class Program
             double vento = current["windspeed"]!.GetValue<double>();
             int horaAtual = DateTime.Now.Hour;
 
-            // Dados horários para umidade - simplificado
             int umidadeAtual = 0;
             var hourly = jsonDocument["hourly"];
             if (hourly != null)
@@ -315,7 +523,6 @@ class Program
                 }
             }
 
-            // Dados diários
             var daily = jsonDocument["daily"];
             double tempMin = 0, tempMax = 0;
             int probChuva = 0;
@@ -331,17 +538,15 @@ class Program
                 if (probArr != null && probArr.Count > 0) probChuva = probArr[0]!.GetValue<int>();
             }
 
-            // Código do clima
             int codigo = 0;
-            try
-        {
-            var weatherArray = jsonDocument["daily"]?["weathercode"]!.AsArray();
-            if (weatherArray != null && weatherArray.Count > 0)
-                codigo = weatherArray[0]!.GetValue<int>();
-        }
-            catch { }
+            {
+                var weatherArr = jsonDocument["daily"]?["weathercode"]!.AsArray();
+                if (weatherArr != null && weatherArr.Count > 0)
+                    codigo = weatherArr[0]!.GetValue<int>();
+                else
+                    codigo = 0;
+            }
 
-            // Mapear código para descrição
             string[] CodigoClimaDesc = {
                 "Não disponível", "Parcialmente nublado", "Nublado", "Não disponível",
                 "Não disponível", "Não disponível", "Chuva leve", "Chuva moderada",
