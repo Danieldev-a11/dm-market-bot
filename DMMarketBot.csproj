@@ -7,10 +7,4 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-  <ItemGroup>
-    # Adicionar pacotes NuGet aqui
-    # Telegram.Bot - para comunicação com Telegram
-    # System.Text.Json - já vem incluso no .NET 10
-  </ItemGroup>
-
 </Project>

@@ -1,0 +1,17 @@
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\DMMarketBot.exe
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\DMMarketBot.deps.json
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\DMMarketBot.runtimeconfig.json
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\DMMarketBot.runtimeconfig.dev.json
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\DMMarketBot.dll
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\DMMarketBot.pdb
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.AssemblyInfoInputs.cache
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.AssemblyInfo.cs
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.csproj.CoreCompileInputs.cache
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.sourcelink.json
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.dll
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\refint\DMMarketBot.dll
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.pdb
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.genruntimeconfig.cache
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\ref\DMMarketBot.dll
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarket.9C58EB9A.Up2Date
