@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    # Adicionar pacotes NuGet aqui
+    # Telegram.Bot - para comunicação com Telegram
+    # System.Text.Json - já vem incluso no .NET 10
+  </ItemGroup>
+
+</Project>
