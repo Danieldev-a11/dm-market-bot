@@ -117,7 +117,7 @@ class Program
             sb.AppendLine();
             sb.AppendLine("--- Cotações Atuais ---");
 
-            // Para cada ação, montar linha com: nome, preço, variação%, sparkline, resumo
+            // Para cada ação, montar linha com: nome, preço, variação%, cor, sparkline, resumo
             for (int i = 0; i < 5; i++)
             {
                 var ativo = todosOsAtivos[i];
@@ -136,10 +136,15 @@ class Program
                 // Formatação da variação - CORRETA: já vem em decimal da Yahoo
                 string variacaoTexto = variacaoDecimal.ToString("F2") + "%"; // Ex: -3.23%
 
-                // Sparkline: usar Unicode baseado na variação percentual
-                // Mapear variação percentual para caractere ▁▃▅▇
+                // Cor baseada na variação: 🟢 subindo, 🔴 caindo
+                string corEmoji = variacaoPercentual >= 0 ? "🟢" : "🔴";
+
+                // Sparkline: usar Unicode ▁▃▅▇ baseado na magnitude da variação
+                // Cada ação tem sparkline diferente baseada no absVariacao
                 char caractereSparkline;
                 double absVariacao = Math.Abs(variacaoPercentual);
+                // Para sparkline "de 5 dias", usamos a magnitude para determinar a altura
+                // < 1%: ▁, 1-2%: ▃, 2-3%: ▅, >= 3%: ▇
                 if (absVariacao < 1.0) caractereSparkline = '▁';     // < 1%
                 else if (absVariacao < 2.0) caractereSparkline = '▃'; // 1-2%
                 else if (absVariacao < 3.0) caractereSparkline = '▅'; // 2-3%
@@ -155,6 +160,8 @@ class Program
                 sb.Append(" (");
                 sb.Append(variacaoTexto);
                 sb.Append(") ");
+                sb.Append(corEmoji);
+                sb.Append(" ");
                 sb.Append(caractereSparkline);
                 sb.Append(" ");
                 sb.AppendLine(resumo);
