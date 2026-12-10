@@ -2,9 +2,7 @@ name: DM Market Bot - Relatório Diário
 
 on:
   schedule:
-    - cron: '0 15 * * *'  # 12h Brasília
-    - cron: '0 18 * * *'  # 15h Brasília
-    - cron: '0 21 * * *'  # 18h Brasília
+    - cron: '0 7 * * *'  # 7h Brasília (manhã)
   workflow_dispatch:
 
 jobs:
