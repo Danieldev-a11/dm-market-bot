@@ -121,7 +121,9 @@ class Program
                 sb.AppendLine("Mínima: " + clima.TemperaturaMinima.ToString("F1") + "°C");
                 sb.AppendLine("Máxima: " + clima.TemperaturaMaxima.ToString("F1") + "°C");
                 sb.AppendLine("Chuva: " + clima.ProbabilidadeChuva + "%");
-                sb.AppendLine("Condições: " + clima.Condicoes);
+                // Apenas mostra Condições se não for "Não disponível"
+                if (!clima.Condicoes.Equals("Não disponível"))
+                    sb.AppendLine("Condições: " + clima.Condicoes);
             }
             else
             {
@@ -145,9 +147,12 @@ class Program
 
                 double preco = ativo.PrecoAtual;
                 double variacaoDecimal = ativo.VariacaoPercentual;
+                // Garantir que variacaoDecimal não seja nulo e ter valor padrão
+                if (!ativo.VariacaoPercentual.Equals(ativo.VariacaoPercentual)) // Check for NaN
+                    variacaoDecimal = 0;
                 double variacaoPercentual = variacaoDecimal * 100;
 
-                // Formatação da variação
+                // Formatação da variação - SEMPRE mostra a porcentagem
                 string variacaoTexto = variacaoDecimal.ToString("F2") + "%";
 
                 // Cor: 🟢 subindo, 🔴 caindo
@@ -157,7 +162,7 @@ class Program
                 string sparkline = GerarSparkline5Dias(ativo.PrecosHistoriais, ativo.Variacao5Dias);
 
                 // Resumo: explicação da movimentação de hoje
-                string resumo = ObterResumo(variacaoPercentual, ticker);
+                string resumo = ObterResumo(variacaoDecimal, ticker);
 
                 // Montar linha - ticker + preço + variação + cor + sparkline + resumo
                 sb.Append(ticker);
@@ -483,14 +488,15 @@ class Program
     /// <summary>
     /// Obtém resumo explicativo da movimentação de hoje
     /// </summary>
-    private static string ObterResumo(double variacaoPercentual, string ticker)
+    private static string ObterResumo(double variacaoDecimal, string ticker)
     {
-        // Se a variação for muito pequena (< 0.5%), sem movimento significativo
-        if (Math.Abs(variacaoPercentual) < 0.5)
+        // variacaoDecimal é em decimal/porcentagem já (ex: -3.63 = -3,63%)
+        // Se a variação for muito pequena (< 0.3%), sem movimento significativo
+        if (Math.Abs(variacaoDecimal) < 0.3)
             return "Mercado lateral";
 
         // Se estiver caindo
-        if (variacaoPercentual < 0)
+        if (variacaoDecimal < 0)
         {
             // Verificar se temos alguma dica baseada no ticker
             string resumoBase;
@@ -517,7 +523,7 @@ class Program
         }
 
         // Se estiver subindo
-        if (variacaoPercentual > 0)
+        if (variacaoDecimal > 0)
         {
             string resumoBase;
             switch (ticker.ToUpper())
