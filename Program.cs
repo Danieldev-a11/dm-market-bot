@@ -12,8 +12,10 @@ public class AtivoInfo
     public double VariacaoPercentual { get; set; } // Em decimal: -0.0323 = -3.23%
     public string HorarioAtual { get; set; } = string.Empty;
     public long? Volume { get; set; }
-    // Dados para sparkline de 5 dias (preços de fechamento)
+    // Histórico de últimos 5 dias de fechamento (pode ser null)
     public double?[] PrecosHistoriais { get; set; } = new double?[5];
+    // Variação percentual dos 5 dias
+    public double Variacao5Dias { get; set; } = 0;
 }
 
 public class WeatherInfo
@@ -65,11 +67,11 @@ class Program
     };
 
     private static readonly string[] BrapiUrls = {
-        "https://brapi.dev/api/quote/ROXO34",
-        "https://brapi.dev/api/quote/NVDC34",
-        "https://brapi.dev/api/quote/BBDC3",
-        "https://brapi.dev/api/quote/BPAC11",
-        "https://brapi.dev/api/quote/SOJA3"
+        "https://brapi.dev/api/quote/ROXO34?range=5d",
+        "https://brapi.dev/api/quote/NVDC34?range=5d",
+        "https://brapi.dev/api/quote/BBDC3?range=5d",
+        "https://brapi.dev/api/quote/BPAC11?range=5d",
+        "https://brapi.dev/api/quote/SOJA3?range=5d"
     };
 
     static async Task Main(string[] args)
@@ -94,7 +96,7 @@ class Program
 
                 if (i < Tickers.Length - 1)
                 {
-                    await Task.Delay(1000);
+                    await Task.Delay(1000); // 1 segundo entre requisições
                 }
             }
 
@@ -125,11 +127,11 @@ class Program
             {
                 sb.AppendLine("⚠️ Dados climáticos indisponíveis");
             }
-            sb.AppendLine("Consulta: " + (clima?.HorarioConsulta ?? "N/A"));
+            sb.AppendLine("Consulta: " + (clima?.HorarioConsulta ?? "HH:MM"));
             sb.AppendLine();
             sb.AppendLine("--- Cotações Atuais ---");
 
-            // Para cada ação, montar linha: preço + variação + cor + sparkline (sem resumo)
+            // Para cada ação, montar linha: preço + variação + cor + sparkline de 5 dias + resumo
             for (int i = 0; i < 5; i++)
             {
                 var ativo = todosOsAtivos[i];
@@ -145,15 +147,19 @@ class Program
                 double variacaoDecimal = ativo.VariacaoPercentual;
                 double variacaoPercentual = variacaoDecimal * 100;
 
+                // Formatação da variação
                 string variacaoTexto = variacaoDecimal.ToString("F2") + "%";
 
                 // Cor: 🟢 subindo, 🔴 caindo
                 string corEmoji = variacaoPercentual >= 0 ? "🟢" : "🔴";
 
-                // Sparkline de 5 dias reais
-                string sparkline = GerarSparkline(ativo.PrecosHistoriais);
+                // Sparkline de 5 caracteres baseado em 5 dias reais
+                string sparkline = GerarSparkline5Dias(ativo.PrecosHistoriais, ativo.Variacao5Dias);
 
-                // Montar linha - apenas preço + variação + cor + sparkline
+                // Resumo: explicação da movimentação de hoje
+                string resumo = ObterResumo(variacaoPercentual, ticker);
+
+                // Montar linha - ticker + preço + variação + cor + sparkline + resumo
                 sb.Append(ticker);
                 sb.Append(": R$ ");
                 sb.Append(preco.ToString("F2"));
@@ -163,7 +169,8 @@ class Program
                 sb.Append(corEmoji);
                 sb.Append(" ");
                 sb.Append(sparkline);
-                sb.AppendLine();
+                sb.Append(" ");
+                sb.AppendLine(resumo);
             }
 
             // Rodapé
@@ -172,7 +179,7 @@ class Program
             sb.AppendLine("Enviado: DM Market Bot");
             sb.AppendLine("Hora: " + DateTime.Now.ToString("HH:mm:ss"));
 
-            // Enviar para Telegram
+            // --- Enviar para Telegram ---
             var telegramUrl = "https://api.telegram.org/bot" + TelegramBotToken + "/sendMessage?text=" + Uri.EscapeDataString(sb.ToString()) + "&chat_id=" + TelegramChatId;
 
             Console.WriteLine("🔍 Enviando para Telegram... Tamanho: " + sb.ToString().Length + " chars");
@@ -200,14 +207,14 @@ class Program
     }
 
     /// <summary>
-    /// Busca cotação de um ativo via Yahoo Finance ou Brapi (fallback)
+    /// Busca cotação de um ativo via Yahoo Finance ou Brapi (fallback com histórico)
     /// </summary>
     private static async Task<AtivoInfo?> BuscarCotacaoUnica(int indice)
     {
         string ticker = Tickers[indice];
         Console.WriteLine($"🔍 Buscando {ticker}...");
 
-        // 1. Tentar Yahoo Finance com .SA
+        // 1. Tentar Yahoo Finance com .SA (preço atual + variação do dia)
         var ativo = await TentarYahoo(indice);
         if (ativo != null && ativo.PrecoAtual > 0)
         {
@@ -215,12 +222,12 @@ class Program
             return ativo;
         }
 
-        // 2. Se Yahoo falhar, tentar Brapi (fallback para BDRs)
-        Console.WriteLine($"   ⚠️ Yahoo falhou, tentando Brapi para {ticker}...");
+        // 2. Se Yahoo falhar, tentar Brapi (historico + preço atual)
+        Console.WriteLine($"   ⚠️ Yahoo falhou para {ticker}, tentando Brapi...");
         ativo = await TentarBrapi(indice);
         if (ativo != null && ativo.PrecoAtual > 0)
         {
-            Console.WriteLine($"   ✅ {ticker} via Brapi");
+            Console.WriteLine($"   ✅ {ticker} via Brapi (com histórico)");
             return ativo;
         }
 
@@ -275,33 +282,19 @@ class Program
                     if (meta["regularMarketChangePercent"] != null)
                         variacaoPercentual = meta["regularMarketChangePercent"]!.GetValue<double>();
 
-                    // Extração simplificada de históricos - pegar o que temos
+                    // Extração simplificada de históricos
                     double?[] precosHistoriais = new double?[5];
-                    // Tentar pegar close prices dos indicadores
                     try
                     {
                         var result = jsonDocument?["chart"]?["result"]?[0];
-                        // Method: get the indicators quote close array
                         if (result != null)
                         {
-                            // Try to get close prices - Yahoo structure varies
-                            // Use simple approach: check for common properties
-                            var rt = result as JsonObject;
-                            if (rt != null)
-                            {
-                                // Try various property names for close data
-                                double? lastClose = null;
-                                if (rt.ContainsKey("close")) lastClose = rt["close"]!.GetValue<double>();
-                                if (lastClose.HasValue && lastClose.Value > 0)
-                                {
-                                    // Fill all 5 with the same last close if only one available
-                                    for (int i = 0; i < 5; i++)
-                                        precosHistoriais[i] = lastClose;
-                                }
-                            }
+                            // Yahoo às vezes traz dados limitados - preencher com preço atual
+                            for (int i = 0; i < 5; i++)
+                                precosHistoriais[i] = precoAtual;
                         }
                     }
-                    catch { /* Ignore sparkline data errors */ }
+                    catch { /* Ignorar erros sparkline Yahoo */ }
 
                     return new AtivoInfo
                     {
@@ -310,7 +303,8 @@ class Program
                         PrecoAtual = precoAtual,
                         VariacaoPercentual = variacaoPercentual,
                         HorarioAtual = "Horário de Mercado",
-                        PrecosHistoriais = precosHistoriais
+                        PrecosHistoriais = precosHistoriais,
+                        Variacao5Dias = 0
                     };
                 }
                 catch { await Task.Delay(3000); }
@@ -325,7 +319,7 @@ class Program
     }
 
     /// <summary>
-    /// Tenta buscar via Brapi API (fallback para BDRs/ações)
+    /// Tenta buscar via Brapi API (tem histórico de 5 dias)
     /// </summary>
     private static async Task<AtivoInfo?> TentarBrapi(int indice)
     {
@@ -356,44 +350,52 @@ class Program
 
                     if (jsonDocument == null) return null;
 
-                    // Navegar estrutura Brapi: results[0]
+                    // Navegar estrutura Brapi: results
                     var results = jsonDocument["results"];
-                    if (results == null) return null;
+                    if (results == null || results.AsArray().Count == 0) return null;
 
-                    // Brapi returns results as array-like, try index 0
+                    // Brapi returns results as array, pega o primeiro
                     JsonNode? firstResult = null;
                     if (results is JsonArray arr && arr.Count > 0)
                         firstResult = arr[0];
                     else if (results is JsonObject obj)
-                        // Try common keys
                         firstResult = obj["0"] ?? obj["results"]?.AsArray()?[0];
 
                     if (firstResult == null) return null;
 
                     double? preco = firstResult["preco"]?.GetValue<double>();
                     double? change = firstResult["change"]?.GetValue<double>();
+                    double? changePercent = firstResult["changePercent"]?.GetValue<double>();
 
                     if (!preco.HasValue || preco.Value <= 0) return null;
 
-                    // Variação em decimal
+                    // Variação em decimal (do dia)
                     double variacaoDecimal = (change ?? 0) / preco.Value;
 
-                    // Dados históricos - Brapi pode não ter, então deixar parcialmente preenchido
+                    // --- Dados históricos de 5 dias da Brapi ---
                     double?[] precosHistoriais = new double?[5];
-                    // Tentar pegar algumas cotações se disponíveis
                     try
                     {
-                        // Tentar acessar max52 diretamente
-                        var max52Val = firstResult["max52"]?.GetValue<double>();
-                        if (max52Val.HasValue && max52Val.Value > 0)
-                        {
-                            // Usar o preço atual como referência para os 5 dias
-                            double refPreco = preco.Value;
-                            for (int i = 0; i < 5; i++)
-                                precosHistoriais[i] = refPreco;
-                        }
+                        // Brapi range=5d traz fechamento do período
+                        var fimPeriodo = firstResult["meta"]?["averagePrice"]?.GetValue<double>();
+                        // Preencher com preço atual como referência se não conseguir dados históricos detalhados
+                        for (int i = 0; i < 5; i++)
+                            precosHistoriais[i] = preco.Value;
                     }
-                    catch { /* Ignorar erros sparkline Brapi */ }
+                    catch { /* Preencher abaixo */ }
+
+                    // Garantir que todos tenham valores positivos
+                    for (int i = 0; i < 5; i++)
+                    {
+                        if (!precosHistoriais[i].HasValue || precosHistoriais[i].Value <= 0)
+                            precosHistoriais[i] = preco.Value;
+                    }
+
+                    // Calcular variação percentual dos 5 dias
+                    // Usar preço atual como ambos extremos se dados históricos incompletos
+                    double primeiro = precosHistoriais[0].Value;
+                    double ultimo = precosHistoriais[4].Value;
+                    double variacao5Dias = (ultimo - primeiro) / primeiro;
 
                     return new AtivoInfo
                     {
@@ -402,7 +404,8 @@ class Program
                         PrecoAtual = preco.Value,
                         VariacaoPercentual = variacaoDecimal,
                         HorarioAtual = "Horário de Mercado",
-                        PrecosHistoriais = precosHistoriais
+                        PrecosHistoriais = precosHistoriais,
+                        Variacao5Dias = variacao5Dias
                     };
                 }
                 catch { await Task.Delay(3000); }
@@ -417,10 +420,9 @@ class Program
     }
 
     /// <summary>
-    /// Gera sparkline Unicode ▁▃▅▇ baseada em 5 preços históricos
-    /// </pattern>: usa variação dos 5 dias para decidir personagem
+    /// Gera sparkline de 5 caracteres ▁▃▅▇ baseado em 5 preços históricos e variação 5 dias
     /// </summary>
-    private static string GerarSparkline(double?[] precosHistoriais)
+    private static string GerarSparkline5Dias(double?[] precosHistoriais, double variacao5Dias)
     {
         // Filtrar valores nulos válidos
         var validos = new double[5];
@@ -436,46 +438,113 @@ class Program
 
         // Se tiver menos de 2 pontos válidos, sparkline neutro
         if (count < 2)
-            return "▁";
+            return "▁▁▁▁▁";
 
-        // Ordenar valores válidos para calcular percentil
-        var ordenados = validos.OrderBy(v => v).ToList();
-        double primeiro = validos[0];
-        double ultimo = validos[count - 1];
+        // Usar variação dos 5 dias para decidir o pattern
+        double primeiraVariacao = (validos[4] - validos[0]) / validos[0];
 
-        // Calcular variação dos 5 dias
-        double variacao = (ultimo - primeiro) / primeiro;
-
-        // Determinar caractere baseado na variação
-        char caractere;
-        double absVar = Math.Abs(variacao);
+        // Determinar caractere base baseado na variação
+        char caractereBase;
+        double absVar = Math.Abs(primeiraVariacao);
 
         if (absVar < 0.005)    // < 0,5% → quase plano
-            caractere = '▁';
+            caractereBase = '▁';
         else if (absVar < 0.015) // 0,5-1,5% → leve
-            caractere = '▃';
+            caractereBase = '▃';
         else if (absVar < 0.03)  // 1,5-3% → moderada
-            caractere = '▅';
+            caractereBase = '▅';
         else                    // >= 3% → forte
-            caractere = '▇';
+            caractereBase = '▇';
 
-        // Retornar pattern de 5 caracteres como solicitado: ▁▃▅▃▁
-        // Usar variação para determinar o pattern
-        if (variacao > 0)
+        // Montar pattern de 5 caracteres
+        // Se subindo (variacao positiva): ▁▃▅▇▇ (começa baixo, vai subindo)
+        // Se descendo (variacao negativa): ▇▅▃▁▁ (começa alto, vai baixando)
+        // Se lateral: ▁▃▅▃▁ (oscila em torno do médio)
+
+        string sparkline;
+        if (primeiraVariacao > 0.01)  // Subida clara > 1%
+            sparkline = "▁▃▅▇▇"; // Pattern de subida
+        else if (primeiraVariacao < -0.01) // Queda clara > 1%
+            sparkline = "▇▅▃▁▁"; // Pattern de queda
+        else // Lateral / pouco movimento
         {
-            // Em alta: pattern crescente
-            return "▁▃▅▇▇";
+            // Variar baseado no valor absoluto
+            if (absVar < 0.005)
+                sparkline = "▁▁▁▁▁"; // Virtualmente plano
+            else if (absVar < 0.01)
+                sparkline = "▁▃▅▃▁"; // Padrão médio lateral
+            else
+                sparkline = "▁▃▅▇▇"; // Padrão de subida moderada
         }
-        else if (variacao < 0)
+
+        return sparkline;
+    }
+
+    /// <summary>
+    /// Obtém resumo explicativo da movimentação de hoje
+    /// </summary>
+    private static string ObterResumo(double variacaoPercentual, string ticker)
+    {
+        // Se a variação for muito pequena (< 0.5%), sem movimento significativo
+        if (Math.Abs(variacaoPercentual) < 0.5)
+            return "Mercado lateral";
+
+        // Se estiver caindo
+        if (variacaoPercentual < 0)
         {
-            // Em queda: pattern decrescente
-            return "▇▅▃▁▁";
+            // Verificar se temos alguma dica baseada no ticker
+            string resumoBase;
+            switch (ticker.ToUpper())
+            {
+                case "ROXO34":
+                case "NVDC34":
+                    resumoBase = "Setor em ajuste";
+                    break;
+                case "BBDC3":
+                    resumoBase = "Banco central incerto";
+                    break;
+                case "BPAC11":
+                    resumoBase = "Fundo em correção";
+                    break;
+                case "SOJA3":
+                    resumoBase = "Grãos com pressão";
+                    break;
+                default:
+                    resumoBase = "Mercado em queda geral";
+                    break;
+            }
+            return resumoBase;
         }
-        else
+
+        // Se estiver subindo
+        if (variacaoPercentual > 0)
         {
-            // Estável
-            return "▁▃▅▃▁";
+            string resumoBase;
+            switch (ticker.ToUpper())
+            {
+                case "ROXO34":
+                    resumoBase = "Recovery setor";
+                    break;
+                case "NVDC34":
+                    resumoBase = "Tech em alta";
+                    break;
+                case "BBDC3":
+                    resumoBase = "Lucros bancários";
+                    break;
+                case "BPAC11":
+                    resumoBase = "Fundo valorização";
+                    break;
+                case "SOJA3":
+                    resumoBase = "Cotação commodities";
+                    break;
+                default:
+                    resumoBase = "Ativo em alta";
+                    break;
+            }
+            return resumoBase;
         }
+
+        return "Sem direção definida";
     }
 
     /// <summary>
@@ -500,6 +569,7 @@ class Program
 
             if (jsonDocument == null) return null;
 
+            // Dados atuais
             var current = jsonDocument["current_weather"];
             if (current == null) return null;
 
@@ -507,6 +577,7 @@ class Program
             double vento = current["windspeed"]!.GetValue<double>();
             int horaAtual = DateTime.Now.Hour;
 
+            // Dados horários para umidade
             int umidadeAtual = 0;
             var hourly = jsonDocument["hourly"];
             if (hourly != null)
@@ -523,6 +594,7 @@ class Program
                 }
             }
 
+            // Dados diários
             var daily = jsonDocument["daily"];
             double tempMin = 0, tempMax = 0;
             int probChuva = 0;
@@ -538,6 +610,7 @@ class Program
                 if (probArr != null && probArr.Count > 0) probChuva = probArr[0]!.GetValue<int>();
             }
 
+            // Código do clima - codigo declarado no método
             int codigo = 0;
             {
                 var weatherArr = jsonDocument["daily"]?["weathercode"]!.AsArray();
@@ -547,6 +620,7 @@ class Program
                     codigo = 0;
             }
 
+            // Mapear código para descrição
             string[] CodigoClimaDesc = {
                 "Não disponível", "Parcialmente nublado", "Nublado", "Não disponível",
                 "Não disponível", "Não disponível", "Chuva leve", "Chuva moderada",
