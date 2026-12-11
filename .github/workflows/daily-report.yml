@@ -1,32 +1,28 @@
-name: DM Market Bot - Relatório Diário
+name: DM Market Bot
 
 on:
   schedule:
-    - cron: '0 7 * * *'  # 7h Brasília (manhã)
+    - cron: '0 15 _ _ 1-5'  # 15:00 UTC = 12:00 Brasília (Meio-dia)
+    - cron: '0 20 _ _ 1-5'  # 20:00 UTC = 17:00 Brasília (Fechamento)
+    - cron: '0 23 _ _ 1-5'  # 23:00 UTC = 20:00 Brasília (Noite)
   workflow_dispatch:
 
 jobs:
-  daily-report:
+  run:
     runs-on: windows-latest
-    
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-    
+
     steps:
-      - name: Checkout repositório
-        uses: actions/checkout@v4
-      
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
-      
+          dotnet-version: '10.0.x'
+
       - name: Restaurar dependências
         run: dotnet restore
-      
-      - name: Publicar aplicação
-        run: dotnet publish -c Release -o ./publish
-      
+
       - name: Executar bot
-        run: dotnet ./publish/DMMarketBot.dll
+        run: dotnet run --project DMMarketBot.csproj
