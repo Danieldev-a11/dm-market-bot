@@ -2,9 +2,9 @@ name: DM Market Bot
 
 on:
   schedule:
-    - cron: '0 15 _ _ 1-5'  # 15:00 UTC = 12:00 Brasília (Meio-dia)
-    - cron: '0 20 _ _ 1-5'  # 20:00 UTC = 17:00 Brasília (Fechamento)
-    - cron: '0 23 _ _ 1-5'  # 23:00 UTC = 20:00 Brasília (Noite)
+    - cron: '0 15 * * 1-5'  # 15:00 UTC = 12:00 Brasília (Meio-dia) - dias úteis
+    - cron: '0 20 * * 1-5'  # 20:00 UTC = 17:00 Brasília (Fechamento) - dias úteis
+    - cron: '0 23 * * 1-5'  # 23:00 UTC = 20:00 Brasília (Noite) - dias úteis
   workflow_dispatch:
 
 jobs:
