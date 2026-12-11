@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("DMMarketBot")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+640565a87a559b425d07a82b3b941559e6f4f4c8")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e9cc849b7b6ed6900b59f2b3ae2b59c52d3d1baf")]
 [assembly: System.Reflection.AssemblyProductAttribute("DMMarketBot")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DMMarketBot")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

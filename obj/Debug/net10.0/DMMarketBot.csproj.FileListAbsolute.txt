@@ -15,3 +15,8 @@ C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net1
 C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.genruntimeconfig.cache
 C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\ref\DMMarketBot.dll
 C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarket.9C58EB9A.Up2Date
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\Microsoft.Extensions.DependencyInjection.Abstractions.dll
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\Microsoft.Extensions.Options.dll
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\Microsoft.Extensions.Primitives.dll
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\bin\Debug\net10.0\Telegram.Bot.dll
+C:\Users\Pichau\Documents\Projeto Padrão\DMMarketBot\DMMarketBot\obj\Debug\net10.0\DMMarketBot.csproj.AssemblyReference.cache

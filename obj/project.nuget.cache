@@ -1,8 +1,13 @@
 {
   "version": 2,
-  "dgSpecHash": "kcFRnpXw3L0=",
+  "dgSpecHash": "ZJYnTvg4qy8=",
   "success": true,
   "projectFilePath": "C:\\Users\\Pichau\\Documents\\Projeto Padrão\\DMMarketBot\\DMMarketBot\\DMMarketBot.csproj",
-  "expectedPackageFiles": [],
+  "expectedPackageFiles": [
+    "C:\\Users\\Pichau\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\8.0.0\\microsoft.extensions.dependencyinjection.abstractions.8.0.0.nupkg.sha512",
+    "C:\\Users\\Pichau\\.nuget\\packages\\microsoft.extensions.options\\8.0.0\\microsoft.extensions.options.8.0.0.nupkg.sha512",
+    "C:\\Users\\Pichau\\.nuget\\packages\\microsoft.extensions.primitives\\8.0.0\\microsoft.extensions.primitives.8.0.0.nupkg.sha512",
+    "C:\\Users\\Pichau\\.nuget\\packages\\telegram.bot\\22.10.5.1\\telegram.bot.22.10.5.1.nupkg.sha512"
+  ],
   "logs": []
 }
