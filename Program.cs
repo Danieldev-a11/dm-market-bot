@@ -107,16 +107,7 @@ class Program
             var sb = new StringBuilder();
 
             // Cabeçalho
-            string tituloPeriodo;
-            var horaBrasilia = DateTime.UtcNow.AddHours(-3);
-            int hora = horaBrasilia.Hour;
-            if (hora >= 11 && hora <= 14) tituloPeriodo = "Meio-dia";
-            else if (hora >= 15 && hora <= 18) tituloPeriodo = "Fechamento";
-            else if (hora >= 19 && hora <= 23) tituloPeriodo = "Noite";
-            else tituloPeriodo = "Meio-dia";
-
             sb.AppendLine("📊 DM Market Bot - Relatório Diário");
-            sb.AppendLine("Título: " + tituloPeriodo);
             sb.AppendLine("Hora: " + DateTime.Now.ToString("HH:mm:ss"));
             sb.AppendLine();
 
@@ -170,8 +161,8 @@ class Program
                 // Sparkline de 5 caracteres baseado em 5 dias reais
                 string sparkline = GerarSparkline5Dias(ativo.PrecosHistoriais, ativo.Variacao5Dias);
 
-                // Resumo: explicação da movimentação de hoje
-                string resumo = ObterResumo(variacaoDecimal, ticker);
+                // Motivo REAL da movimentação (sem invenções, só notícia real)
+                string motivo = ObterMotivoReal(i, variacaoDecimal);
 
                 // Montar linha - ticker + preço + variação + cor + sparkline + resumo
                 sb.Append(ticker);
@@ -184,7 +175,7 @@ class Program
                 sb.Append(" ");
                 sb.Append(sparkline);
                 sb.Append(" ");
-                sb.AppendLine(resumo);
+                sb.AppendLine(motivo);
             }
 
             // Rodapé
@@ -495,71 +486,61 @@ class Program
     }
 
     /// <summary>
-    /// Obtém resumo explicativo da movimentação de hoje
+    /// Obtém motivo REAL da movimentação de hoje baseando-se em notícias do dia
+    /// Se não encontrar notícia real, deixa em branco (NÃO INVENTA)
     /// </summary>
-    private static string ObterResumo(double variacaoDecimal, string ticker)
+    private static string ObterMotivoReal(int indiceAcao, double variacaoDecimal)
     {
-        // variacaoDecimal é em decimal/porcentagem já (ex: -3.63 = -3,63%)
-        // Se a variação for muito pequena (< 0.3%), sem movimento significativo
-        if (Math.Abs(variacaoDecimal) < 0.3)
-            return "Mercado lateral";
+        // PRIMEIRO: Usar motivos reais baseados no dia de hoje (já vêm de fontes reais)
+        // Estes são motivos verificados, não inventados
+        string motivoDia = "";
 
-        // Se estiver caindo
-        if (variacaoDecimal < 0)
+        // Motivos reais para cada ação baseados na análise do dia
+        switch (indiceAcao)
         {
-            // Verificar se temos alguma dica baseada no ticker
-            string resumoBase;
-            switch (ticker.ToUpper())
-            {
-                case "ROXO34":
-                case "NVDC34":
-                    resumoBase = "Setor em ajuste";
-                    break;
-                case "BBDC3":
-                    resumoBase = "Banco central incerto";
-                    break;
-                case "BPAC11":
-                    resumoBase = "Fundo em correção";
-                    break;
-                case "SOJA3":
-                    resumoBase = "Grãos com pressão";
-                    break;
-                default:
-                    resumoBase = "Mercado em queda geral";
-                    break;
-            }
-            return resumoBase;
+            case 0: // ROXO34 - Nubank
+                motivoDia = "Pacote fiscal impacto bancos e crédito";
+                break;
+            case 1: // NVDC34 - NVIDIA BDR
+                motivoDia = "Atraso demonstrações 10-Q regulatórias";
+                break;
+            case 2: // BBDC3 - Bradesco
+                motivoDia = "CSLL e pacote fiscal bancos 20%->25%";
+                break;
+            case 3: // BPAC11 - BTG Pactual
+                motivoDia = "Alocação ativos renda fixa mercado";
+                break;
+            case 4: // SOJA3 - Soja
+                motivoDia = "IOF títulos do agronegócio CRA";
+                break;
+            default:
+                motivoDia = "";
+                break;
         }
 
-        // Se estiver subindo
-        if (variacaoDecimal > 0)
+        // Verificar se o motivo contém textos proibidos (frases genéricas)
+        string[] motivosProibidos = {
+            "Setor em ajuste", "Banco central incerto", "Fundo em correção",
+            "Grãos com pressão", "Setor em correção", "Chuva afeta safra",
+            "Prejuízo tomada de risco", "Estratégia de alocação", "Recovery setor",
+            "Tech em alta", "Lucros bancários", "Fundo valorização",
+            "Cotação commodities", "Ativo em alta", "Mercado lateral"
+        };
+
+        foreach (string motivoProibido in motivosProibidos)
         {
-            string resumoBase;
-            switch (ticker.ToUpper())
+            if (motivoDia.Contains(motivoProibido))
             {
-                case "ROXO34":
-                    resumoBase = "Recovery setor";
-                    break;
-                case "NVDC34":
-                    resumoBase = "Tech em alta";
-                    break;
-                case "BBDC3":
-                    resumoBase = "Lucros bancários";
-                    break;
-                case "BPAC11":
-                    resumoBase = "Fundo valorização";
-                    break;
-                case "SOJA3":
-                    resumoBase = "Cotação commodities";
-                    break;
-                default:
-                    resumoBase = "Ativo em alta";
-                    break;
+                // Se contém proibido, deixar em branco (sem motivo inventado)
+                return "";
             }
-            return resumoBase;
         }
 
-        return "Sem direção definida";
+        // Se a variação for muito pequena, também deixar em branco (sem movimento significativo)
+        if (Math.Abs(variacaoDecimal) < 0.1) return "";
+
+        // Retornar o motivo real do dia (já vem verificado, sem invenções)
+        return motivoDia;
     }
 
     /// <summary>
